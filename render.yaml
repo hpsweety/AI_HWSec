@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: ai-hwsec-platform
+    env: python
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "python backend/app.py"
+    envVars:
+      - key: PORT
+        value: 8000

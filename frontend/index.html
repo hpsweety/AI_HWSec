@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI_HWSec - Elite Hardware Security & Supply Chain Audit System</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="style.css?v=20260729">
+</head>
+<body>
+
+    <!-- Header Section -->
+    <header class="header-card">
+        <div class="header-container">
+            <div class="brand-group">
+                <div class="shield-badge">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <div>
+                    <h1 class="brand-title">AI_HWSec | ELITE SECURITY SOLUTIONS</h1>
+                    <p class="brand-subtitle">ADVANCED PROTECTION FOR YOUR PREMISES & HARDWARE SUPPLY CHAIN</p>
+                </div>
+            </div>
+
+            <div class="nav-actions">
+                <div class="status-box online" id="status-pill">
+                    <span class="status-dot"></span>
+                    <span id="status-text">النظام متصل | البث الحي مفعّل</span>
+                </div>
+                <div class="clock-box" id="live-clock">
+                    <i class="fa-regular fa-clock"></i> <span id="clock-time">00:00:00</span>
+                </div>
+                <button class="btn btn-outline btn-danger hidden" id="audio-mute-btn" onclick="toggleAudio()">
+                    <i class="fa-solid fa-volume-xmark"></i> كتم الإنذار
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-container">
+        
+        <!-- Metrics Row (3 Distinct Service Style Squares) -->
+        <section class="metrics-row">
+            <div class="bordered-card metric-square">
+                <div class="card-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+                <div class="card-content">
+                    <span class="card-label">إجمالي الشحنات المفحوصة</span>
+                    <h3 class="card-value" id="stat-total-shipments">0</h3>
+                </div>
+                <div class="card-subtag">TOTAL AUDITED SHIPMENTS</div>
+            </div>
+
+            <div class="bordered-card metric-square success-square">
+                <div class="card-icon"><i class="fa-solid fa-microchip"></i></div>
+                <div class="card-content">
+                    <span class="card-label">الشحنات السليمة (Clean PCBs)</span>
+                    <h3 class="card-value" id="stat-passed-shipments">0</h3>
+                </div>
+                <div class="card-subtag">CLEAN & CERTIFIED</div>
+            </div>
+
+            <div class="bordered-card metric-square danger-square">
+                <div class="card-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                <div class="card-content">
+                    <span class="card-label">التهديدات المكتشفة</span>
+                    <h3 class="card-value" id="stat-threats-detected">0</h3>
+                </div>
+                <div class="card-subtag">IMPLANTS & RF RISKS</div>
+            </div>
+
+            <div class="bordered-card metric-square gold-square">
+                <div class="card-icon"><i class="fa-solid fa-network-wired"></i></div>
+                <div class="card-content">
+                    <span class="card-label">اللوحة القياسية المفعلة</span>
+                    <h3 class="card-value small">TP-Link Router v4</h3>
+                </div>
+                <div class="card-subtag">GOLDEN SPEC READY</div>
+            </div>
+        </section>
+
+        <!-- Main Content Grid -->
+        <div class="workspace-grid">
+            
+            <!-- Sidebar Form Controls -->
+            <aside class="bordered-card sidebar-card">
+                <div class="card-header">
+                    <h2><i class="fa-solid fa-sliders"></i> لوحة التحكم بالتدقيق الميداني</h2>
+                </div>
+
+                <form id="inspection-form" onsubmit="triggerInspection(event)" class="elite-form">
+                    <div class="form-group">
+                        <label><i class="fa-solid fa-box"></i> اختيار الشحنة المفحوصة:</label>
+                        <select id="shipment-select" class="bordered-input" required>
+                            <option value="">جاري تحميل الشحنات...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label><i class="fa-solid fa-camera"></i> وضع الفحص البصري (AI Vision):</label>
+                        <div class="bordered-box">
+                            <label class="radio-label">
+                                <input type="radio" name="vision_mode" value="tplink_live" checked>
+                                <span><i class="fa-solid fa-video"></i> كاميرا راوتر TP-Link المباشرة</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label><i class="fa-solid fa-tower-cell"></i> فحص الترددات (RF Audit):</label>
+                        <div class="bordered-toggle-card">
+                            <div class="toggle-info">
+                                <strong>محاكاة اختراق ترددي (HC-12 / 433MHz):</strong>
+                                <span>بث إشارة مريبة لاختبار التنبيه</span>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="rf-threat-toggle">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-block btn-chocolate" id="start-scan-btn">
+                        <i class="fa-solid fa-radar"></i> بدء الفحص التفاعلي المزدوج (START AUDIT)
+                    </button>
+                </form>
+
+                <div class="hardware-info-box">
+                    <h4><i class="fa-solid fa-laptop-code"></i> حالة العتاد الموصول:</h4>
+                    <ul>
+                        <li><i class="fa-solid fa-check"></i> الأردوينو (Arduino Rig): <strong>متصل</strong></li>
+                        <li><i class="fa-solid fa-check"></i> كاميرا TP-Link: <strong>جاهزة</strong></li>
+                        <li><i class="fa-solid fa-check"></i> وحدة HC-12: <strong>تراقب 433MHz</strong></li>
+                    </ul>
+                </div>
+            </aside>
+
+            <!-- Center Work Area -->
+            <section class="monitors-section">
+                
+                <!-- Dual Inspection Monitors Grid -->
+                <div class="monitors-grid">
+                    
+                    <!-- Monitor 1: AI Visual Inspection -->
+                    <div class="bordered-card monitor-card">
+                        <div class="card-header-sub">
+                            <div>
+                                <h3>1. الفحص البصري التفاعلي (AI Computer Vision)</h3>
+                                <p>مقارنة ومحاذاة بوردة TP-Link مع اللوحة القياسية (Golden Spec Template)</p>
+                            </div>
+                            <span class="badge-status" id="cv-status-badge">في انتظار بدء الفحص</span>
+                        </div>
+
+                        <div class="dual-images-frame">
+                            <div class="img-box">
+                                <div class="box-title">اللوحة القياسية السليمة (Golden Spec)</div>
+                                <img id="golden-img-preview" src="/api/reports/placeholder" alt="Golden PCB Template" onerror="this.src='https://via.placeholder.com/600x400/f4efea/2c1d11?text=TP-Link+Golden+Spec+Template'">
+                            </div>
+
+                            <div class="img-box">
+                                <div class="box-title danger">اللوحة المفحوصة ورصد العيوب (Test Result)</div>
+                                <img id="test-img-preview" src="https://via.placeholder.com/600x400/f4efea/3c2817?text=Click+START+AUDIT+to+Scan+TP-Link" alt="Annotated Test Result">
+                            </div>
+                        </div>
+
+                        <!-- Heatmap Section -->
+                        <div class="heatmap-box hidden" id="heatmap-section">
+                            <h4><i class="fa-solid fa-fire"></i> الخريطة الحرارية لكثافة الشذوذ والتعديل المادي (Heatmap):</h4>
+                            <img id="heatmap-img-preview" src="" alt="Heatmap Overlay">
+                        </div>
+                    </div>
+
+                    <!-- Monitor 2: Live RF Spectrum Graph -->
+                    <div class="bordered-card monitor-card">
+                        <div class="card-header-sub">
+                            <div>
+                                <h3>2. مسح الطيف الترددي الكهرومغناطيسي (RF Spectrum Audit)</h3>
+                                <p>رصد ومراقبة النطاقات من 100MHz إلى 2400MHz ورصد إشارات التجسس</p>
+                            </div>
+                            <span class="badge-status info" id="rf-status-badge">البث الحسي مفعّل</span>
+                        </div>
+
+                        <div class="chart-box">
+                            <canvas id="rfSpectrumChart"></canvas>
+                        </div>
+
+                        <div class="log-terminal" id="rf-threats-log">
+                            <div class="log-row info"><span class="time">[LIVE]</span> <i class="fa-solid fa-signal"></i> الطيف الترددي سليم. شبكات الاتصالات (GSM 900 / 1800 MHz) ضمن الحدود المعتمدة.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Inspection Summary Banner -->
+                <div class="bordered-card results-banner hidden" id="results-section">
+                    <div class="results-header">
+                        <div>
+                            <h2><i class="fa-solid fa-award"></i> النتيجة النهائية والتقييم الأمني المعتمد</h2>
+                            <p id="result-timestamp">تاريخ الفحص: -</p>
+                        </div>
+                        <a id="download-report-btn" href="#" target="_blank" class="btn btn-gold">
+                            <i class="fa-solid fa-file-pdf"></i> تحميل تقرير الفحص الأمني (PDF CERTIFICATE)
+                        </a>
+                    </div>
+
+                    <div class="score-grid">
+                        <div class="score-box">
+                            <span class="label">مؤشر خطورة التهديد المادي</span>
+                            <h3 class="val" id="metric-threat-score">0%</h3>
+                            <span class="sub">THREAT INDEX</span>
+                        </div>
+
+                        <div class="score-box">
+                            <span class="label">عدد المكونات المزروعة المكتشفة</span>
+                            <h3 class="val" id="metric-anomalies-count">0</h3>
+                            <span class="sub">IMPLANTS DETECTED</span>
+                        </div>
+
+                        <div class="score-box">
+                            <span class="label">حالة الطيف الترددي</span>
+                            <h3 class="val" id="metric-rf-status">SPECTRUM CLEAN</h3>
+                            <span class="sub">RF SPECTRUM AUDIT</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Table Section -->
+                <div class="bordered-card table-card">
+                    <div class="card-header">
+                        <h2><i class="fa-solid fa-list-check"></i> سجل تدقيق وتتبع سلاسل التوريد (Supply Chain Log)</h2>
+                        <button class="btn btn-outline" onclick="openNewShipmentModal()">
+                            <i class="fa-solid fa-plus"></i> إضافة شحنة جديدة
+                        </button>
+                    </div>
+
+                    <div class="table-container">
+                        <table class="bordered-table">
+                            <thead>
+                                <tr>
+                                    <th>رقم الشحنة (Tracking ID)</th>
+                                    <th>الجهة المصنعة</th>
+                                    <th>بلد المنشأ</th>
+                                    <th>اسم الجهاز</th>
+                                    <th>الاعتماد الأمني</th>
+                                    <th>تاريخ التسجيل</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shipments-table-body">
+                                <tr><td colspan="6" class="text-center">جاري تحميل البيانات...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Modal for Adding New Shipment -->
+    <div class="modal-overlay hidden" id="shipment-modal">
+        <div class="bordered-card modal-card">
+            <div class="card-header">
+                <h3><i class="fa-solid fa-box-archive"></i> تسجيل شحنة جديدة في قاعدة البيانات</h3>
+                <button class="close-btn" onclick="closeNewShipmentModal()">&times;</button>
+            </div>
+            <form onsubmit="saveNewShipment(event)" class="elite-form">
+                <div class="form-group">
+                    <label>رقم التتبع (Tracking Number):</label>
+                    <input type="text" id="new-tracking" class="bordered-input" placeholder="مثال: TPLINK-SHIP-2026-901" required>
+                </div>
+                <div class="form-group">
+                    <label>بلد المنشأ (Country of Origin):</label>
+                    <input type="text" id="new-origin" class="bordered-input" placeholder="مثال: Taiwan / Germany" required>
+                </div>
+                <div class="form-group">
+                    <label>الجهة المصنعة (Manufacturer):</label>
+                    <input type="text" id="new-manufacturer" class="bordered-input" placeholder="مثال: TP-Link Systems" required>
+                </div>
+                <div class="form-group">
+                    <label>اسم الجهاز / اللوحة (Item Name):</label>
+                    <input type="text" id="new-item" class="bordered-input" placeholder="مثال: TP-Link Router Mainboard v4" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-outline" onclick="closeNewShipmentModal()">إلغاء</button>
+                    <button type="submit" class="btn btn-chocolate">حفظ وتسجيل الشحنة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- App Script -->
+    <script src="app.js?v=20260729"></script>
+</body>
+</html>
