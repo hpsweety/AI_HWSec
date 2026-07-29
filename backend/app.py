@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import asyncio
 import base64
@@ -10,6 +11,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+# Ensure backend directory is in Python path for cloud deployments (Render/Linux)
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from cv_engine import PCBVisionEngine
 from rf_engine import RFSpectrumAnalyzer
