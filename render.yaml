@@ -1,9 +1,9 @@
 services:
   - type: web
-    name: ai-hwsec-platform
+    name: ai-hwsec
     env: python
-    buildCommand: "pip install -r requirements.txt"
-    startCommand: "python backend/app.py"
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.app:app --host 0.0.0.0 --port $PORT
     envVars:
-      - key: PORT
-        value: 8000
+      - key: PYTHON_VERSION
+        value: 3.11.8
