@@ -5,12 +5,15 @@ let websocket = null;
 let audioContext = null;
 let alarmOscillator = null;
 let isAudioPlaying = false;
+let selectedPhoneFile = null;
+let deviceCameraStream = null;
 
 document.addEventListener("DOMContentLoaded", () => {
     startLiveClock();
     initRFChart();
     loadShipments();
     connectWebSocket();
+    populateCameraDevices(); // Enumerate and load all cameras
 });
 
 // Live Digital Clock
@@ -21,6 +24,122 @@ function startLiveClock() {
         const clockEl = document.getElementById("clock-time");
         if (clockEl) clockEl.innerText = timeStr;
     }, 1000);
+}
+
+// Populate Camera Devices Dropdown Menu
+async function populateCameraDevices() {
+    const select = document.getElementById("camera-device-select");
+    if (!select) return;
+
+    try {
+        // Request temporary permission to read camera names
+        const tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        tempStream.getTracks().forEach(t => t.stop());
+
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+
+        select.innerHTML = '';
+        if (videoDevices.length === 0) {
+            select.innerHTML = '<option value="">لم يتم العثور على كاميرات موصولة</option>';
+            return;
+        }
+
+        videoDevices.forEach((dev, idx) => {
+            const label = dev.label || `كاميرا رقم ${idx + 1} (Phone / Webcam)`;
+            select.innerHTML += `<option value="${dev.deviceId}">${label}</option>`;
+        });
+
+        // Start default selected camera
+        switchCameraDevice();
+    } catch (e) {
+        console.warn("Camera enumeration error:", e);
+        select.innerHTML = '<option value="">افتح الموقع في نافذة آمنة للسماح بالكاميرا</option>';
+    }
+}
+
+// Switch Live Feed to Selected Camera Device
+async function switchCameraDevice() {
+    const select = document.getElementById("camera-device-select");
+    const videoEl = document.getElementById("webcam-video-element");
+    const statusText = document.getElementById("camera-status-text");
+
+    const deviceId = select ? select.value : null;
+
+    try {
+        if (deviceCameraStream) {
+            deviceCameraStream.getTracks().forEach(track => track.stop());
+        }
+
+        const constraints = deviceId ? 
+            { video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false } :
+            { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+
+        deviceCameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+        if (videoEl) {
+            videoEl.srcObject = deviceCameraStream;
+        }
+
+        if (statusText) {
+            statusText.innerText = "مفعلة وتعمل مباشرة (Live Feed Active)";
+            statusText.style.color = "#1E6B3C";
+        }
+    } catch (e) {
+        console.warn("Could not switch camera device:", e);
+        if (statusText) {
+            statusText.innerText = "تعذر البدء بها (اختر كاميرا أخرى من القائمة)";
+            statusText.style.color = "#A82A1E";
+        }
+    }
+}
+
+// Capture Baseline Photo Directly From Current Live Camera Feed Frame
+async function captureBaselineFromCamera() {
+    const videoEl = document.getElementById("webcam-video-element");
+    const canvas = document.getElementById("webcam-canvas");
+
+    const formData = new FormData();
+
+    if (videoEl && videoEl.srcObject && canvas) {
+        canvas.width = videoEl.videoWidth || 640;
+        canvas.height = videoEl.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+        formData.append("file", blob, "golden_captured_camera.jpg");
+    } else if (selectedPhoneFile) {
+        formData.append("file", selectedPhoneFile);
+    }
+
+    try {
+        const response = await fetch("/api/set_golden", {
+            method: "POST",
+            body: formData
+        });
+        const res = await response.json();
+        if (res.success) {
+            alert("✅ تم بنجاح التقاط وتثبيت صورة الشحنة الأصلية كـ (البصمة القياسية Golden Spec)!");
+            document.getElementById("golden-img-preview").src = "/data/golden_specs/golden_default.jpg?t=" + new Date().getTime();
+        } else {
+            alert("تعذر حفظ البصمة: " + (res.detail || res.message));
+        }
+    } catch (e) {
+        alert("حدث خطأ في الاتصال: " + e.message);
+    }
+}
+
+// Handle Phone Photo File Selection
+function handlePhoneFileSelect(event) {
+    const file = event.target.files[0];
+    if (file) {
+        selectedPhoneFile = file;
+        const labelText = document.getElementById("file-label-text");
+        if (labelText) {
+            labelText.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#1E6B3C;"></i> <span>تم اختيار صورة الهاتف: ${file.name}</span>`;
+        }
+    }
 }
 
 // 1. Initialize Chart.js with Warm Beige & Chocolate Brown Aesthetics
@@ -82,7 +201,7 @@ async function loadShipments() {
         const select = document.getElementById("shipment-select");
         const tbody = document.getElementById("shipments-table-body");
 
-        select.innerHTML = '<option value="">-- اختر شحنة TP-Link للتدقيق --</option>';
+        select.innerHTML = '<option value="">-- اختر الشحنة للتدقيق --</option>';
         tbody.innerHTML = '';
 
         let passedCount = 0;
@@ -194,8 +313,8 @@ function updateRFChart(rfData) {
     rfChart.update();
 }
 
-// 4. Trigger Inspection Action
-async function triggerInspection(event) {
+// 4. Trigger Live Inspection Comparison
+async function triggerLiveInspection(event) {
     event.preventDefault();
 
     const shipmentId = document.getElementById("shipment-select").value;
@@ -206,13 +325,28 @@ async function triggerInspection(event) {
 
     const startBtn = document.getElementById("start-scan-btn");
     startBtn.disabled = true;
-    startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري فحص بوردة TP-Link...';
+    startBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري فحص ومقارنة الكاميرا المختارة...';
 
     const rfThreatToggle = document.getElementById("rf-threat-toggle").checked;
 
     const formData = new FormData();
     formData.append("shipment_id", shipmentId);
     formData.append("simulate_rf_threat", rfThreatToggle);
+
+    const videoEl = document.getElementById("webcam-video-element");
+    const canvas = document.getElementById("webcam-canvas");
+
+    if (videoEl && videoEl.srcObject && canvas) {
+        canvas.width = videoEl.videoWidth || 640;
+        canvas.height = videoEl.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+        formData.append("file", blob, "live_camera_frame.jpg");
+    } else if (selectedPhoneFile) {
+        formData.append("file", selectedPhoneFile);
+    }
 
     try {
         const response = await fetch("/api/inspect", {
@@ -267,7 +401,7 @@ async function triggerInspection(event) {
         alert("حدث خطأ أثناء إجراء الفحص: " + e.message);
     } finally {
         startBtn.disabled = false;
-        startBtn.innerHTML = '<i class="fa-solid fa-radar"></i> بدء الفحص التفاعلي المزدوج (START AUDIT)';
+        startBtn.innerHTML = '<i class="fa-solid fa-radar"></i> بدء الفحص المباشر الحية للكاميرا المختارة (START LIVE AUDIT)';
     }
 }
 

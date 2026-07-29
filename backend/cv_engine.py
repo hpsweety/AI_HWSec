@@ -24,28 +24,23 @@ class PCBVisionEngine:
             kp2, des2 = self.orb.detectAndCompute(gray_golden, None)
 
             if des1 is None or des2 is None or len(des1) < 10 or len(des2) < 10:
-                # If alignment fails due to lack of features, resize test image to golden
                 return cv2.resize(test_img, (golden_img.shape[1], golden_img.shape[0]))
 
             # Match descriptors
             matches = self.matcher.match(des1, des2)
             matches = sorted(matches, key=lambda x: x.distance)
 
-            # Keep top 30% best matches
             num_good_matches = int(len(matches) * 0.3)
             good_matches = matches[:max(num_good_matches, 10)]
 
-            # Extract location of good matches
             src_pts = np.float32([kp1[m.queryIdx].pt for m in good_matches]).reshape(-1, 1, 2)
             dst_pts = np.float32([kp2[m.trainIdx].pt for m in good_matches]).reshape(-1, 1, 2)
 
-            # Find Homography matrix
             H, mask = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, 5.0)
 
             if H is None:
                 return cv2.resize(test_img, (golden_img.shape[1], golden_img.shape[0]))
 
-            # Warp image
             height, width = golden_img.shape[:2]
             aligned_test = cv2.warpPerspective(test_img, H, (width, height))
             return aligned_test
@@ -64,6 +59,13 @@ class PCBVisionEngine:
 
         golden = cv2.imread(golden_img_path)
         test = cv2.imread(test_img_path)
+
+        if golden is None or test is None:
+            raise ValueError("Could not decode Golden or Test image.")
+
+        # Ensure same size
+        if golden.shape != test.shape:
+            test = cv2.resize(test, (golden.shape[1], golden.shape[0]))
 
         # 1. Align test image to Golden template
         aligned_test = self.align_images(test, golden)
@@ -105,10 +107,11 @@ class PCBVisionEngine:
                 tampered_area += area
                 x, y, w, h = cv2.boundingRect(cnt)
 
-                # Draw bounding box & alert text on image
-                cv2.rectangle(annotated_test, (x, y), (x + w, y + h), (0, 0, 255), 2)
-                cv2.putText(annotated_test, f"IMPLANT #{i+1}", (x, max(y - 5, 15)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2)
+                # Draw bounding box & alert text on image (Bright Red Bounding Box)
+                cv2.rectangle(annotated_test, (x, y), (x + w, y + h), (0, 0, 255), 3)
+                cv2.rectangle(annotated_test, (x, max(y - 25, 0)), (x + 110, max(y, 25)), (0, 0, 255), -1)
+                cv2.putText(annotated_test, f"IMPLANT #{i+1}", (x + 5, max(y - 7, 18)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
 
                 anomalies.append({
                     "id": i + 1,
@@ -129,7 +132,7 @@ class PCBVisionEngine:
             threat_score = round(min(anomaly_ratio * 50 + len(anomalies) * 20, 100.0), 2)
             status = "FAIL (CRITICAL IMPLANT DETECTED)"
 
-        # Encode resulting images to Base64 for web dashboard preview
+        # Encode resulting images to Base64
         _, buffer_annotated = cv2.imencode('.jpg', annotated_test)
         _, buffer_heatmap = cv2.imencode('.jpg', heatmap_overlay)
 
@@ -146,4 +149,4 @@ class PCBVisionEngine:
         }
 
 if __name__ == "__main__":
-    print("[CV Engine] Module initialized successfully.")
+    print("[CV Engine] Ready.")

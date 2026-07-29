@@ -36,18 +36,39 @@ db = DatabaseManager()
 os.makedirs("data/golden_specs", exist_ok=True)
 os.makedirs("data/uploads", exist_ok=True)
 
-# Generate a default Golden PCB image if none exists
 DEFAULT_GOLDEN_PATH = "data/golden_specs/golden_default.jpg"
-if not os.path.exists(DEFAULT_GOLDEN_PATH):
-    img = np.zeros((400, 600, 3), dtype=np.uint8)
-    img[:] = (34, 112, 54)
-    cv2.rectangle(img, (200, 120), (400, 280), (30, 30, 30), -1)
-    cv2.putText(img, "MAIN MCU CYBER-SEC", (215, 205), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
-    cv2.imwrite(DEFAULT_GOLDEN_PATH, img)
-
 FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend"))
 
-# API Endpoints
+# API Endpoint to Set Golden Spec Baseline Image
+@app.post("/api/set_golden")
+async def set_golden_spec(file: UploadFile = File(None)):
+    """
+    Saves the clean TP-Link router PCB image as the official Golden Spec Baseline.
+    """
+    try:
+        if file:
+            contents = await file.read()
+            with open(DEFAULT_GOLDEN_PATH, "wb") as f:
+                f.write(contents)
+            return {"success": True, "message": "Golden Spec PCB baseline saved successfully from uploaded image!"}
+
+        # Try reading live frame from webcam
+        cap = cv2.VideoCapture(0)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(1)
+
+        if cap.isOpened():
+            ret, frame = cap.read()
+            cap.release()
+            if ret and frame is not None:
+                cv2.imwrite(DEFAULT_GOLDEN_PATH, frame)
+                return {"success": True, "message": "Golden Spec PCB captured live and saved successfully!"}
+
+        return {"success": False, "message": "Please select a photo file or start live camera feed."}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.get("/api/shipments")
 def get_shipments():
     return db.list_shipments()
@@ -75,23 +96,39 @@ async def run_inspection(
     file: UploadFile = File(None)
 ):
     try:
+        test_img_path = f"data/uploads/test_shipment_{shipment_id}.jpg"
+
         if file:
-            test_img_path = f"data/uploads/test_shipment_{shipment_id}.jpg"
             contents = await file.read()
             with open(test_img_path, "wb") as f:
                 f.write(contents)
         else:
-            test_img_path = f"data/uploads/test_shipment_{shipment_id}.jpg"
-            golden_img = cv2.imread(DEFAULT_GOLDEN_PATH)
-            tampered_img = golden_img.copy()
+            # If no file uploaded, grab frame from webcam if available
+            cap = cv2.VideoCapture(0)
+            if not cap.isOpened():
+                cap = cv2.VideoCapture(1)
 
-            # Add rogue wire implant (Red line)
-            cv2.line(tampered_img, (100, 100), (350, 300), (0, 0, 255), 4)
-            # Add rogue micro-chip implant (Black block)
-            cv2.rectangle(tampered_img, (450, 200), (490, 240), (10, 10, 10), -1)
-            cv2.putText(tampered_img, "SPY-CHIP", (445, 195), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 255), 1)
+            if cap.isOpened():
+                ret, frame = cap.read()
+                cap.release()
+                if ret and frame is not None:
+                    cv2.imwrite(test_img_path, frame)
+                else:
+                    if os.path.exists(DEFAULT_GOLDEN_PATH):
+                        shutil.copy(DEFAULT_GOLDEN_PATH, test_img_path)
+            else:
+                if os.path.exists(DEFAULT_GOLDEN_PATH):
+                    golden_img = cv2.imread(DEFAULT_GOLDEN_PATH)
+                    tampered_img = golden_img.copy()
+                    # Add rogue wire implant
+                    cv2.line(tampered_img, (100, 100), (350, 300), (0, 0, 255), 4)
+                    cv2.rectangle(tampered_img, (450, 200), (490, 240), (10, 10, 10), -1)
+                    cv2.imwrite(test_img_path, tampered_img)
 
-            cv2.imwrite(test_img_path, tampered_img)
+        if not os.path.exists(DEFAULT_GOLDEN_PATH):
+            if os.path.exists(test_img_path):
+                import shutil
+                shutil.copy(test_img_path, DEFAULT_GOLDEN_PATH)
 
         # 1. Computer Vision Anomaly Analysis
         cv_results = cv_engine.analyze_pcb(test_img_path, DEFAULT_GOLDEN_PATH)
@@ -139,6 +176,13 @@ def download_report(filename: str):
         return FileResponse(file_path, media_type="application/pdf", filename=filename)
     raise HTTPException(status_code=404, detail="Report file not found")
 
+# Serve golden default image directly if requested
+@app.get("/data/golden_specs/golden_default.jpg")
+def get_golden_image():
+    if os.path.exists(DEFAULT_GOLDEN_PATH):
+        return FileResponse(DEFAULT_GOLDEN_PATH)
+    raise HTTPException(status_code=404, detail="Golden image not found")
+
 # WebSocket for Real-time RF & Live Feed Stream
 @app.websocket("/ws/live_scan")
 async def websocket_live_scan(websocket: WebSocket):
@@ -154,7 +198,7 @@ async def websocket_live_scan(websocket: WebSocket):
     except WebSocketDisconnect:
         pass
 
-# Mount Frontend static files directly to root so style.css and app.js load instantly
+# Mount Frontend static files directly to root
 if os.path.exists(FRONTEND_DIR):
     app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 

@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="style.css?v=20260729">
+    <link rel="stylesheet" href="style.css?v=20260729_cam_select">
 </head>
 <body>
 
@@ -47,7 +47,7 @@
     <!-- Main Container -->
     <main class="main-container">
         
-        <!-- Metrics Row (3 Distinct Service Style Squares) -->
+        <!-- Metrics Row -->
         <section class="metrics-row">
             <div class="bordered-card metric-square">
                 <div class="card-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
@@ -95,7 +95,7 @@
                     <h2><i class="fa-solid fa-sliders"></i> لوحة التحكم بالتدقيق الميداني</h2>
                 </div>
 
-                <form id="inspection-form" onsubmit="triggerInspection(event)" class="elite-form">
+                <form id="inspection-form" onsubmit="triggerLiveInspection(event)" class="elite-form">
                     <div class="form-group">
                         <label><i class="fa-solid fa-box"></i> اختيار الشحنة المفحوصة:</label>
                         <select id="shipment-select" class="bordered-input" required>
@@ -103,18 +103,36 @@
                         </select>
                     </div>
 
+                    <!-- Step 1: Camera Selection Menu -->
                     <div class="form-group">
-                        <label><i class="fa-solid fa-camera"></i> وضع الفحص البصري (AI Vision):</label>
-                        <div class="bordered-box">
-                            <label class="radio-label">
-                                <input type="radio" name="vision_mode" value="tplink_live" checked>
-                                <span><i class="fa-solid fa-video"></i> كاميرا راوتر TP-Link المباشرة</span>
+                        <label><i class="fa-solid fa-camera-rotate"></i> 1. اختيار كاميرا البث المباشر (الكاميرا/الهاتف):</label>
+                        <select id="camera-device-select" class="bordered-input" onchange="switchCameraDevice()">
+                            <option value="">جاري البحث عن الكاميرات المتاحة...</option>
+                        </select>
+                    </div>
+
+                    <!-- Step 2: Save Baseline Photo from Live Feed -->
+                    <div class="form-group">
+                        <label><i class="fa-solid fa-bookmark"></i> 2. التقاط وتخزين البصمة القياسية السليمة:</label>
+                        <button type="button" class="btn btn-block btn-outline" onclick="captureBaselineFromCamera()">
+                            <i class="fa-solid fa-shield-check"></i> التقاط صورة الشحنة السليمة وتخزينها كـ Golden Spec
+                        </button>
+                    </div>
+
+                    <!-- Phone File Backup Upload -->
+                    <div class="form-group">
+                        <label><i class="fa-solid fa-mobile-screen-button"></i> أو رفع صورة شحنة من الهاتف (Mobile Upload):</label>
+                        <div class="file-upload-box">
+                            <input type="file" id="phone-photo-input" accept="image/*" class="file-input-hidden" onchange="handlePhoneFileSelect(event)">
+                            <label for="phone-photo-input" class="file-upload-label" id="file-label-text">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                                <span>اضغطي هنا لاختيار/رفع صورة من الهاتف</span>
                             </label>
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label><i class="fa-solid fa-tower-cell"></i> فحص الترددات (RF Audit):</label>
+                        <label><i class="fa-solid fa-tower-cell"></i> 3. فحص الترددات (RF Audit):</label>
                         <div class="bordered-toggle-card">
                             <div class="toggle-info">
                                 <strong>محاكاة اختراق ترددي (HC-12 / 433MHz):</strong>
@@ -127,8 +145,9 @@
                         </div>
                     </div>
 
+                    <!-- Step 3: Trigger Live Audit Comparison -->
                     <button type="submit" class="btn btn-block btn-chocolate" id="start-scan-btn">
-                        <i class="fa-solid fa-radar"></i> بدء الفحص التفاعلي المزدوج (START AUDIT)
+                        <i class="fa-solid fa-radar"></i> بدء الفحص المباشر الحية للكاميرا المختارة (START LIVE AUDIT)
                     </button>
                 </form>
 
@@ -136,8 +155,8 @@
                     <h4><i class="fa-solid fa-laptop-code"></i> حالة العتاد الموصول:</h4>
                     <ul>
                         <li><i class="fa-solid fa-check"></i> الأردوينو (Arduino Rig): <strong>متصل</strong></li>
-                        <li><i class="fa-solid fa-check"></i> كاميرا TP-Link: <strong>جاهزة</strong></li>
-                        <li><i class="fa-solid fa-check"></i> وحدة HC-12: <strong>تراقب 433MHz</strong></li>
+                        <li><i class="fa-solid fa-check"></i> الكاميرا الحية المختارة: <strong id="camera-status-text">جاري الاتصال...</strong></li>
+                        <li><i class="fa-solid fa-check"></i> وحدة HC-12 / SIM800: <strong>تراقب 433MHz</strong></li>
                     </ul>
                 </div>
             </aside>
@@ -148,26 +167,35 @@
                 <!-- Dual Inspection Monitors Grid -->
                 <div class="monitors-grid">
                     
-                    <!-- Monitor 1: AI Visual Inspection -->
+                    <!-- Monitor 1: Live Video Camera Feed & AI Comparison -->
                     <div class="bordered-card monitor-card">
                         <div class="card-header-sub">
                             <div>
-                                <h3>1. الفحص البصري التفاعلي (AI Computer Vision)</h3>
-                                <p>مقارنة ومحاذاة بوردة TP-Link مع اللوحة القياسية (Golden Spec Template)</p>
+                                <h3>1. البث المباشر المباشر للكاميرا والفحص التفاعلي (Live Camera Feed)</h3>
+                                <p>مقارنة ومحاذاة البث الحي للكاميرا المختارة مع اللوحة القياسية المخزنة (Golden Spec Template)</p>
                             </div>
                             <span class="badge-status" id="cv-status-badge">في انتظار بدء الفحص</span>
                         </div>
 
                         <div class="dual-images-frame">
+                            <!-- Live Camera Video Window -->
                             <div class="img-box">
-                                <div class="box-title">اللوحة القياسية السليمة (Golden Spec)</div>
-                                <img id="golden-img-preview" src="/api/reports/placeholder" alt="Golden PCB Template" onerror="this.src='https://via.placeholder.com/600x400/f4efea/2c1d11?text=TP-Link+Golden+Spec+Template'">
+                                <div class="box-title"><i class="fa-solid fa-circle-dot text-rose"></i> البث المباشر الحي للكاميرا</div>
+                                <video id="webcam-video-element" autoplay playsinline muted style="width:100%; height:180px; object-fit:cover; display:block; background:#000;"></video>
+                                <canvas id="webcam-canvas" style="display:none;"></canvas>
                             </div>
 
+                            <!-- Inspection Result Frame -->
                             <div class="img-box">
-                                <div class="box-title danger">اللوحة المفحوصة ورصد العيوب (Test Result)</div>
-                                <img id="test-img-preview" src="https://via.placeholder.com/600x400/f4efea/3c2817?text=Click+START+AUDIT+to+Scan+TP-Link" alt="Annotated Test Result">
+                                <div class="box-title danger">نتيجة الفحص الحي ورصد العيوب (AI Result)</div>
+                                <img id="test-img-preview" src="https://via.placeholder.com/600x400/f4efea/3c2817?text=Select+Camera+and+Click+START+LIVE+AUDIT" alt="Annotated Test Result">
                             </div>
+                        </div>
+
+                        <!-- Golden Baseline Thumbnail Preview -->
+                        <div class="baseline-preview-bar">
+                            <span class="baseline-tag"><i class="fa-solid fa-bookmark"></i> صورة البصمة القياسية السليمة المخزنة:</span>
+                            <img id="golden-img-preview" src="/api/reports/placeholder" alt="Golden PCB Template" onerror="this.src='https://via.placeholder.com/600x400/f4efea/2c1d11?text=Golden+Spec+Baseline'" style="height:60px; width:90px; object-fit:cover; border-radius:6px; border:2px solid #2C1D11;">
                         </div>
 
                         <!-- Heatmap Section -->
@@ -294,6 +322,6 @@
     </div>
 
     <!-- App Script -->
-    <script src="app.js?v=20260729"></script>
+    <script src="app.js?v=20260729_cam_select"></script>
 </body>
 </html>
